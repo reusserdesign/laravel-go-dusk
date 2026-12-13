@@ -151,8 +151,17 @@ func TestElementsAndTheirCommands(t *testing.T) {
 	r.value("POST /session/abc/elements", []any{ref("e1"), ref("e2")})
 	r.value("POST /session/abc/element/e1/element", ref("e3"))
 	r.value("GET /session/abc/element/e3/text", "Hello")
-	r.value("GET /session/abc/element/e3/attribute/value", "taylor")
-	r.value("GET /session/abc/element/e3/attribute/missing", nil)
+	r.on("POST /session/abc/execute/sync", func(body map[string]any) (int, any) {
+		args := body["args"].([]any)
+		if args[0].(map[string]any)[webdriver.ElementKey] != "e3" {
+			return 200, nil
+		}
+		if args[1] == "value" {
+			return 200, "taylor"
+		}
+		return 200, nil
+	})
+	r.value("GET /session/abc/element/e3/attribute/value", "")
 	r.value("GET /session/abc/element/e3/name", "input")
 	r.value("GET /session/abc/element/e3/displayed", true)
 	r.value("GET /session/abc/element/e3/enabled", false)
@@ -172,6 +181,10 @@ func TestElementsAndTheirCommands(t *testing.T) {
 	text, _ := input.Text(ctx)
 	value, ok, _ := input.Attribute(ctx, "value")
 	_, missing, _ := input.Attribute(ctx, "missing")
+	served, servedOK, _ := input.DOMAttribute(ctx, "value")
+	if served != "" || !servedOK {
+		t.Fatalf("DOM attribute %q %v", served, servedOK)
+	}
 	tag, _ := input.TagName(ctx)
 	displayed, _ := input.IsDisplayed(ctx)
 	enabled, _ := input.IsEnabled(ctx)

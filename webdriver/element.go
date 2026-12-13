@@ -65,11 +65,54 @@ func (e *Element) Text(ctx context.Context) (string, error) {
 	return text, err
 }
 
+// attributeAtom reads an attribute the way Selenium's getAttribute atom
+// does, which php-webdriver runs too: boolean attributes come back as
+// "true" or null, and properties such as value take precedence over the
+// attribute the page was served with.
+const attributeAtom = `var e = arguments[0], name = arguments[1], n = name.toLowerCase();
+var bools = ['allowfullscreen', 'allowpaymentrequest', 'allowusermedia', 'async', 'autofocus', 'autoplay', 'checked',
+	'compact', 'complete', 'controls', 'declare', 'default', 'defaultchecked', 'defaultselected', 'defer', 'disabled',
+	'ended', 'formnovalidate', 'hidden', 'indeterminate', 'iscontenteditable', 'ismap', 'itemscope', 'loop', 'multiple',
+	'muted', 'nohref', 'nomodule', 'noresize', 'noshade', 'novalidate', 'nowrap', 'open', 'paused', 'playsinline',
+	'pubdate', 'readonly', 'required', 'reversed', 'scoped', 'seamless', 'seeking', 'selected', 'truespeed',
+	'typemustmatch', 'willvalidate'];
+var attr = function (a) { return e.hasAttribute(a) ? e.getAttribute(a) : null; };
+if (n === 'style') { return e.style && typeof e.style !== 'string' ? e.style.cssText : attr(name); }
+if ((n === 'selected' || n === 'checked') && (e.tagName === 'OPTION' || (e.tagName === 'INPUT' && /^(checkbox|radio)$/i.test(e.type)))) {
+	return (e.selected || e.checked) ? 'true' : null;
+}
+if ((e.tagName === 'IMG' && n === 'src') || (e.tagName === 'A' && n === 'href')) { var link = attr(n); return link ? e[n] : link; }
+if (n === 'spellcheck') {
+	var spell = attr(n);
+	if (spell !== null && /^(true|false)$/i.test(spell)) { return spell.toLowerCase(); }
+	return e.spellcheck + '';
+}
+var prop = {'class': 'className', 'readonly': 'readOnly'}[name] || name;
+if (bools.indexOf(n) !== -1) { return (attr(name) !== null || !!e[prop]) ? 'true' : null; }
+var p;
+try { p = e[prop]; } catch (x) {}
+var value = (p === undefined || p === null || typeof p === 'object' || typeof p === 'function') ? attr(name) : p;
+return value === null || value === undefined ? null : String(value);`
+
 // Attribute returns the element's attribute called name, the way Selenium's
 // getAttribute reads it: boolean attributes come back as "true", and
-// properties such as value and indeterminate are read from the element. ok is
-// false when the element has no such attribute.
+// properties such as value and indeterminate are read from the element, so
+// an input's value is what was typed into it. ok is false when the element
+// has no such attribute.
 func (e *Element) Attribute(ctx context.Context, name string) (value string, ok bool, err error) {
+	result, err := e.session.ExecuteScript(ctx, attributeAtom, e, name)
+	if err != nil {
+		return "", false, err
+	}
+	text, ok := result.(string)
+
+	return text, ok, nil
+}
+
+// DOMAttribute returns the attribute called name as the page's HTML has
+// it, ignoring properties. ok is false when the element has no such
+// attribute.
+func (e *Element) DOMAttribute(ctx context.Context, name string) (value string, ok bool, err error) {
 	var attribute *string
 	if err := e.do(ctx, http.MethodGet, "/attribute/"+url.PathEscape(name), nil, &attribute); err != nil {
 		return "", false, err
