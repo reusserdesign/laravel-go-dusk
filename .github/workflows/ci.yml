@@ -38,4 +38,6 @@ jobs:
           DUSK_REQUIRE_BROWSER: "1"
           DUSK_CHROME_BINARY: ${{ steps.chrome.outputs.chrome-path }}
           DUSK_CHROMEDRIVER: ${{ steps.chrome.outputs.chromedriver-path }}
+          # Ubuntu's AppArmor keeps Chrome's sandbox from starting on the runners.
+          DUSK_CHROME_ARGS: --no-sandbox
         run: go test -race ./...
